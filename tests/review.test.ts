@@ -8,7 +8,7 @@ import { queriesHeader, upsertSection } from "../src/core/notes";
 import { reportFileName } from "../src/core/report";
 import { renderTimeline } from "../src/core/timeline";
 import { safeFileName } from "../src/core/vault";
-import { defaultLogPath } from "../src/settings";
+import { defaultLogPath, logPathAfterRename } from "../src/settings";
 
 const LOG = "Research/Thesis log.md";
 const header = queriesHeader("Thesis");
@@ -76,6 +76,20 @@ describe("running a query again", () => {
 			// The note as an editor on Windows or one that strips trailing spaces would save it.
 			expect(upsertSection(once.replace(/ +$/gm, "").replace(/\n/g, "\r\n"), heading, second, header)).toBe(upsertSection("", heading, second, header));
 		}
+	});
+});
+
+describe("renaming a project in the settings", () => {
+	it("leaves the log where it is once the log note exists", () => {
+		// Before: the path followed the name, the plugin looked for `Research/Thesis 2026 log.md`,
+		// found no entries, and the next entry started a second log.
+		expect(logPathAfterRename("Research/Thesis log.md", "Thesis", "Thesis 2026", "Research", true)).toBe("Research/Thesis log.md");
+	});
+
+	it("still follows the name while nothing has been logged, and never changes a path typed by hand", () => {
+		expect(logPathAfterRename("Research/Project 1 log.md", "Project 1", "Thesis", "Research", false)).toBe("Research/Thesis log.md");
+		expect(logPathAfterRename("Notes/lab book.md", "Project 1", "Thesis", "Research", false)).toBe("Notes/lab book.md");
+		expect(logPathAfterRename("Notes/lab book.md", "Project 1", "Thesis", "Research", true)).toBe("Notes/lab book.md");
 	});
 });
 

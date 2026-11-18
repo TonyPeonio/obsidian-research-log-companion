@@ -71,7 +71,8 @@ bullet it writes cites the entry it came from.
 A project name may contain any characters. In the names of the notes the plugin creates, the
 characters that Windows rejects in file names (`\ / : * ? " < > |`) and those that break links
 (`# ^ [ ]`) are left out, so the project `Thesis: phase 2` logs to `Research/Thesis phase 2 log.md`.
-A name without these characters is used as typed.
+A name without these characters is used as typed. Renaming a project does not move or rename its
+log note: once the log exists, its path in the settings stays as it is.
 
 ### Commands
 

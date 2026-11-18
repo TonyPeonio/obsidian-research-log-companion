@@ -49,6 +49,16 @@ export function defaultLogPath(name: string, folder = DEFAULT_SETTINGS.outputFol
 	return `${folder}/${safeFileName(name)} log.md`;
 }
 
+/**
+ * The log path of a project after its name changed in the settings. The path follows the name
+ * only while it is still the default one and the log note has not been written yet: a log that
+ * exists stays the project's log, whatever the project is called afterwards.
+ */
+export function logPathAfterRename(logPath: string, oldName: string, newName: string, folder: string, logExists: boolean): string {
+	if (logExists) return logPath;
+	return logPath === defaultLogPath(oldName, folder) ? defaultLogPath(newName, folder) : logPath;
+}
+
 export function newProject(name: string, folder = DEFAULT_SETTINGS.outputFolder): Project {
 	return { id: makeId(), name: name.trim() || "Project", logPath: defaultLogPath(name, folder), repoPath: "", dataFolders: [], figuresFolder: "" };
 }

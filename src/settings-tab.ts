@@ -1,7 +1,7 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type ResearchLogPlugin from "./main";
 import { repoPathProblem } from "./core/git";
-import { DEFAULT_SETTINGS, defaultLogPath, newProject, type Project } from "./settings";
+import { DEFAULT_SETTINGS, defaultLogPath, logPathAfterRename, newProject, type Project } from "./settings";
 
 export class ResearchLogSettingTab extends PluginSettingTab {
 	constructor(
@@ -137,7 +137,8 @@ export class ResearchLogSettingTab extends PluginSettingTab {
 				t.setPlaceholder("Thesis").setValue(p.name).onChange(async (v) => {
 					const old = p.name;
 					p.name = v.trim() || `Project ${index + 1}`;
-					if (p.logPath === defaultLogPath(old, s.outputFolder)) p.logPath = defaultLogPath(p.name, s.outputFolder);
+					// A log that already exists is not left behind when its project is renamed.
+					p.logPath = logPathAfterRename(p.logPath, old, p.name, s.outputFolder, this.plugin.vault.exists(p.logPath));
 					await this.plugin.saveSettings();
 				}),
 			)
