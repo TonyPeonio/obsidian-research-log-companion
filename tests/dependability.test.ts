@@ -65,13 +65,17 @@ describe("reports and cards never replace a note that is already there", () => {
 
 describe("replacing a query section", () => {
 	const header = queriesHeader("Thesis");
+	// A row as the timeline writes it; only lines the plugin writes are removed from a section.
+	const row = (text: string) => `- [[Research/Thesis log#2026-11-07 21:14 · run]] — ${text}\n`;
 
 	it("stops at a level 1 heading the user added below it", () => {
-		const note = upsertSection("", "Timeline", "- one\n", header) + "\n# My reading of these numbers\n\nRun 12 is the one to keep.\n";
-		const out = upsertSection(note, "Timeline", "- replaced\n", header);
-		expect(out).toContain("## Timeline\n\n- replaced\n");
-		expect(out).not.toContain("- one");
-		expect(out).toContain("# My reading of these numbers\n\nRun 12 is the one to keep.\n");
+		// The table is the user's own, but a table row inside a query section would count as the plugin's.
+		const mine = "# My reading of these numbers\n\nRun 12 is the one to keep.\n\n| run | verdict |\n|---|---|\n| 12 | keep |\n";
+		const note = upsertSection("", "Timeline", row("one"), header) + "\n" + mine;
+		const out = upsertSection(note, "Timeline", row("replaced"), header);
+		expect(out).toContain(`## Timeline\n\n${row("replaced")}`);
+		expect(out).not.toContain("— one");
+		expect(out).toContain(mine);
 	});
 
 	it("does not take a `## Timeline` line inside a code block for the section", () => {
@@ -81,11 +85,12 @@ describe("replacing a query section", () => {
 		expect(out.endsWith("## Timeline\n\n- one\n")).toBe(true);
 	});
 
-	it("does not end the section at a `## ` line inside a code block of that section", () => {
-		const note = header + "\n## Timeline\n\n- old\n\n```\n## not a heading\n```\n\n- old tail\n\n## Runs with lr=3e-4\n\n- two\n";
-		const out = upsertSection(note, "Timeline", "- new\n", header);
+	it("does not end the section at a `## ` line inside a code block of that section, and keeps the code block", () => {
+		const block = "```\n## not a heading\n```\n";
+		const note = `${header}\n## Timeline\n\n${row("old")}\n${block}\n${row("old tail")}\n## Runs with lr=3e-4\n\n${row("two")}`;
+		const out = upsertSection(note, "Timeline", row("new"), header);
 		expect(out).not.toContain("old tail");
-		expect(out).toContain("## Timeline\n\n- new\n\n## Runs with lr=3e-4\n\n- two\n");
+		expect(out).toContain(`## Timeline\n\n${row("new")}\n${block}\n## Runs with lr=3e-4\n\n${row("two")}`);
 	});
 });
 

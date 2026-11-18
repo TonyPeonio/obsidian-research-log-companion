@@ -57,8 +57,11 @@ bullet it writes cites the entry it came from.
 3. Later, **Log a result**, **Log a decision** or **Log an idea** the same way. Entry ids are the
    heading text, so `[[Research/Thesis log#2026-11-07 21:14 · run]]` links to that entry from anywhere.
 4. **Show project timeline**, **Compare two runs** and **Find runs by parameter** write their
-   output as sections of `Research/<name> queries.md`, replacing the section when the same query
-   runs again (text you add inside such a section goes with it; text under your own `#` or `##` headings stays).
+   output as sections of `Research/<name> queries.md`. When the same query runs again, the lines
+   the plugin wrote in its section are replaced; what you added inside the section is kept below
+   the new content, and text under your own `#` or `##` headings is not touched. (A table row, or
+   a bullet that starts with a link to a log entry, counts as the plugin's when it sits inside a
+   query section.)
 5. On Friday, **Write this week's report** produces `Research/<name> report 2026-W45.md`. A report
    is never replaced: a second one in the same week becomes `… 2026-W45 (2).md`.
 6. For a result you want to hand over, **Export reproducibility card**. Exporting the same entry
@@ -68,6 +71,7 @@ bullet it writes cites the entry it came from.
 A project name may contain any characters. In the names of the notes the plugin creates, the
 characters that Windows rejects in file names (`\ / : * ? " < > |`) and those that break links
 (`# ^ [ ]`) are left out, so the project `Thesis: phase 2` logs to `Research/Thesis phase 2 log.md`.
+A name without these characters is used as typed.
 
 ### Commands
 

@@ -51,15 +51,17 @@ describe("reproducibility card", () => {
 describe("queries note sections", () => {
 	it("appends a new section and replaces an existing one in place", () => {
 		const header = queriesHeader("Thesis");
-		const v1 = upsertSection("", "Timeline", "- one\n", header);
+		// Rows as the queries write them: only the plugin's own lines are removed from a section.
+		const row = (text: string) => `- [[Research/Thesis log#2026-11-07 21:14 · result]] — ${text}\n`;
+		const v1 = upsertSection("", "Timeline", row("one"), header);
 		expect(v1.startsWith(header)).toBe(true);
-		expect(v1).toContain("## Timeline\n\n- one\n");
-		const v2 = upsertSection(v1, "Runs with lr=3e-4", "- two\n", header);
+		expect(v1).toContain(`## Timeline\n\n${row("one")}`);
+		const v2 = upsertSection(v1, "Runs with lr=3e-4", row("two"), header);
 		expect(v2.indexOf("## Timeline")).toBeLessThan(v2.indexOf("## Runs with lr=3e-4"));
-		const v3 = upsertSection(v2, "Timeline", "- replaced\n", header);
-		expect(v3).toContain("## Timeline\n\n- replaced\n");
-		expect(v3).not.toContain("- one");
-		expect(v3).toContain("## Runs with lr=3e-4\n\n- two\n");
+		const v3 = upsertSection(v2, "Timeline", row("replaced"), header);
+		expect(v3).toContain(`## Timeline\n\n${row("replaced")}`);
+		expect(v3).not.toContain("— one");
+		expect(v3).toContain(`## Runs with lr=3e-4\n\n${row("two")}`);
 		expect(v3.match(/^## /gm)).toHaveLength(2);
 	});
 });

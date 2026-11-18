@@ -50,12 +50,12 @@ export async function writeNewNote(vault: VaultAccess, path: string, content: st
 /**
  * A project name as it can appear in a file name the plugin creates and in links to it:
  * without the characters Windows rejects (\ / : * ? " < > |) and the ones that break wiki
- * links (# ^ [ ]).
+ * links (# ^ [ ]). A name with none of these comes back as typed, so the notes of a project
+ * that needed no cleaning keep the names they had in 0.1.0.
  */
 export function safeFileName(name: string, fallback = "Project"): string {
 	const cleaned = name
-		.replace(/[\\/:*?"<>|#^[\]]/g, " ")
-		.replace(/\s+/g, " ")
+		.replace(/\s*[\\/:*?"<>|#^[\]][\s\\/:*?"<>|#^[\]]*/g, " ")
 		.trim()
 		.replace(/^\.+/, "")
 		.trim();
