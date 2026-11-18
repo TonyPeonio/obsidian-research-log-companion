@@ -11,8 +11,10 @@ bullet it writes cites the entry it came from.
 
 - **Two fields, everything else automatic.** You type what you ran (or what happened) and optional
   notes. The plugin appends the commit, changed parameters, changed data files and new figures.
-- **Append-only.** The log note is never rewritten; the plugin only adds a block under a
-  `## <date time> · <type>` heading. Edit the prose if you like: queries read the `key: value` lines.
+- **Append-only.** The plugin only adds a block under a `## <date time> · <type>` heading at the
+  end of the log note, computed from the note as it is at the moment of writing, so text you type
+  while an entry is being collected stays. Edit the prose if you like: queries read the
+  `key: value` lines.
 - **Query without a model.** A timeline by week, a side-by-side diff of two runs, and a search by
   parameter value, written to a queries note you can keep and link to.
 - **Reproducibility card.** One page per result with commit, repository URL, command line,
@@ -56,9 +58,16 @@ bullet it writes cites the entry it came from.
    heading text, so `[[Research/Thesis log#2026-11-07 21:14 · run]]` links to that entry from anywhere.
 4. **Show project timeline**, **Compare two runs** and **Find runs by parameter** write their
    output as sections of `Research/<name> queries.md`, replacing the section when the same query
-   runs again.
-5. On Friday, **Write this week's report** produces `Research/<name> report 2026-W45.md`.
-6. For a result you want to hand over, **Export reproducibility card**.
+   runs again (text you add inside such a section goes with it; text under your own `#` or `##` headings stays).
+5. On Friday, **Write this week's report** produces `Research/<name> report 2026-W45.md`. A report
+   is never replaced: a second one in the same week becomes `… 2026-W45 (2).md`.
+6. For a result you want to hand over, **Export reproducibility card**. Exporting the same entry
+   again leaves an identical card alone; when the existing card differs (you edited it, or the
+   entry changed), the new one is written next to it as `… (2).md`.
+
+A project name may contain any characters. In the names of the notes the plugin creates, the
+characters that Windows rejects in file names (`\ / : * ? " < > |`) and those that break links
+(`# ^ [ ]`) are left out, so the project `Thesis: phase 2` logs to `Research/Thesis phase 2 log.md`.
 
 ### Commands
 
@@ -107,7 +116,8 @@ output for the same log. Compare marks a row `≠` when values differ; parameter
 
 **Report.** The system prompt asks for exactly four `##` sections of bullets, each ending in a
 `[[<log>#<entry id>]]` citation, and forbids inventing anything. The user message carries the
-period's entries verbatim (oldest first, trimmed to the context window). The reply is checked:
+period's entries verbatim (oldest first; when they do not fit the context window the oldest are
+left out and the report says so). An empty reply writes no report. The reply is checked:
 citations to known ids are normalised to full links, bullets without one are marked
 _(no citation)_, ids that do not exist are marked `(?)`, and the counts are shown in a callout at
 the top of the report. Temperature 0.2, thinking off by default.
@@ -117,9 +127,12 @@ tree is called out in bold because the commit alone will not reproduce it.
 
 ## Privacy and network use
 
-The plugin contacts only the Ollama URL you set (localhost by default), and only when you run
-*Write this week's report*. It runs `git` in the repository folder you configure and reads the
-data folders you list; it writes only under the project's log folder. No telemetry, no accounts.
+The plugin contacts only the Ollama URL you set (localhost by default): when you run
+*Write this week's report* (the period's entries are sent to the model), when its settings tab
+opens (it asks Ollama for the list of installed models) and when you press *Test connection*. It
+runs `git` in the repository folder you configure and reads the data folders you list; it writes
+only the log note and, in the log's folder (the default folder when the log sits at the vault
+root), the queries note, reports and cards. No telemetry, no accounts.
 
 ## Development
 

@@ -32,6 +32,12 @@ export class ObsidianVault implements VaultAccess {
 		await this.app.vault.modify(f, content);
 	}
 
+	async process(path: string, fn: (content: string) => string): Promise<void> {
+		const f = this.file(path);
+		if (!f) throw new Error(`Note not found: ${path}`);
+		await this.app.vault.process(f, fn);
+	}
+
 	listNotes(folder: string): string[] {
 		const dir = this.app.vault.getFolderByPath(normalizePath(folder) || "/");
 		if (!dir) return [];

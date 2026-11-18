@@ -3,11 +3,18 @@
 
 import { formatDate, formatStamp, isoWeek } from "./dates";
 import { entryLink, renderEntry, type Entry } from "./entry";
+import { yamlValue } from "./notes";
+import { safeFileName } from "./vault";
 
 export const REPORT_SECTIONS = ["Summary", "Results", "Decisions", "Open questions"] as const;
 
+/** `<project> report ` — what every report file of a project starts with. */
+export function reportFilePrefix(projectName: string): string {
+	return `${safeFileName(projectName)} report `;
+}
+
 export function reportFileName(projectName: string, week: string): string {
-	return `${projectName} report ${week}.md`;
+	return `${reportFilePrefix(projectName)}${week}.md`;
 }
 
 export function reportSystemPrompt(logPath: string): string {
@@ -29,21 +36,26 @@ export interface ReportInput {
 	entries: Entry[];
 }
 
-/** User message: the period and the entries verbatim, trimmed to fit the context window. */
+/**
+ * User message: the period and the entries verbatim, oldest first. When they do not all fit
+ * the context window the oldest are left out and the newest kept; a single entry larger than
+ * the window is sent cut short rather than not at all.
+ */
 export function reportUserMessage(input: ReportInput, numCtx: number): { message: string; truncated: boolean } {
 	const budgetChars = Math.max(2000, Math.floor((numCtx - 1500) * 3.2));
-	const header = `Period: ${formatStamp(input.since)} to ${formatStamp(input.until)}. ${input.entries.length} entries, oldest first.\n\n`;
+	const header = (count: number) => `Period: ${formatStamp(input.since)} to ${formatStamp(input.until)}. ${count} entries, oldest first.\n\n`;
 	const blocks = [...input.entries].sort((a, b) => a.time - b.time).map((e) => renderEntry(e));
-	let body = "";
-	let truncated = false;
-	for (const b of blocks) {
-		if (header.length + body.length + b.length > budgetChars) {
-			truncated = true;
-			break;
-		}
-		body += b + "\n";
+	const room = budgetChars - header(blocks.length).length;
+	let start = blocks.length;
+	let used = 0;
+	while (start > 0 && used + blocks[start - 1].length + 1 <= room) {
+		used += blocks[start - 1].length + 1;
+		start--;
 	}
-	return { message: header + body.trimEnd() + (truncated ? "\n\n(Older entries omitted to fit the context window.)" : ""), truncated };
+	let kept = blocks.slice(start);
+	if (kept.length === 0 && blocks.length > 0) kept = [blocks[blocks.length - 1].slice(0, Math.max(0, room)).trimEnd() + "…"];
+	const truncated = kept.length < blocks.length || (blocks.length > 0 && kept[0] !== blocks[blocks.length - kept.length]);
+	return { message: header(kept.length) + kept.join("\n").trimEnd() + (truncated ? "\n\n(Older entries omitted to fit the context window.)" : ""), truncated };
 }
 
 export interface Citation {
@@ -98,9 +110,14 @@ export function checkCitations(markdown: string, knownIds: Set<string>, logPath:
 	return { markdown: out.join("\n"), uncited, unknown: Array.from(unknown) };
 }
 
-/** Makes sure the four sections exist (empty ones get the placeholder bullet). */
+/**
+ * Makes sure the four sections exist (empty ones get the placeholder bullet). An answer with
+ * no text at all is an error, not a week in which nothing happened: written as a report it
+ * would also move "since the last report" past entries nobody summarised.
+ */
 export function normaliseSections(markdown: string): string {
 	let text = markdown.trim();
+	if (!text) throw new Error("the model returned an empty answer, so nothing was written. Run the command again; if it stays empty, turn thinking mode off or choose another model in settings.");
 	for (const s of REPORT_SECTIONS) {
 		const re = new RegExp(`^#{1,4}\\s*\\**${s}\\**\\s*$`, "im");
 		if (!re.test(text)) text += `\n\n## ${s}\n\n- Nothing this period.`;
@@ -125,13 +142,13 @@ export function renderReportNote(meta: ReportMeta, body: string): string {
 	const week = isoWeek(meta.until);
 	const fm = [
 		"---",
-		`project: ${meta.projectName}`,
+		`project: ${yamlValue(meta.projectName)}`,
 		"type: research-report",
 		`week: ${week}`,
 		`since: ${formatStamp(meta.since)}`,
 		`until: ${formatStamp(meta.until)}`,
 		`entries: ${meta.entryCount}`,
-		`model: ${meta.model}`,
+		`model: ${yamlValue(meta.model)}`,
 		"---",
 		"",
 	];

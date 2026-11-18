@@ -86,10 +86,31 @@ export class FakeVault implements VaultAccess {
 		return this.files.has(path);
 	}
 
+	/**
+	 * Runs once, right after the next read has taken its copy of a note: a user edit that lands
+	 * while the plugin is still working on what it read.
+	 */
+	afterNextRead: (() => void) | null = null;
+
+	private userEditLands(): void {
+		const edit = this.afterNextRead;
+		this.afterNextRead = null;
+		edit?.();
+	}
+
 	async read(path: string): Promise<string> {
 		const c = this.files.get(path);
 		if (c === undefined) throw new Error(`Note not found: ${path}`);
+		this.userEditLands();
 		return c;
+	}
+
+	/** Read and write as one step, like Obsidian's `vault.process`: an edit lands before it or after it, never in between. */
+	async process(path: string, fn: (content: string) => string): Promise<void> {
+		this.userEditLands();
+		const c = this.files.get(path);
+		if (c === undefined) throw new Error(`Note not found: ${path}`);
+		this.files.set(path, fn(c));
 	}
 
 	async create(path: string, content: string): Promise<void> {

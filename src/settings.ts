@@ -1,6 +1,8 @@
 // Settings shape, defaults and migration from older or partial `data.json` contents.
 // No Obsidian import, so the migration is unit-tested.
 
+import { safeFileName } from "./core/vault";
+
 export interface Project {
 	id: string;
 	name: string;
@@ -42,8 +44,9 @@ export const DEFAULT_SETTINGS: ResearchLogSettings = {
 	lastProjectId: "",
 };
 
+/** The project name can hold anything; the file name leaves out what file names and links cannot. */
 export function defaultLogPath(name: string, folder = DEFAULT_SETTINGS.outputFolder): string {
-	return `${folder}/${name.trim() || "Project"} log.md`;
+	return `${folder}/${safeFileName(name)} log.md`;
 }
 
 export function newProject(name: string, folder = DEFAULT_SETTINGS.outputFolder): Project {

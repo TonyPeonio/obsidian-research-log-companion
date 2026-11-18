@@ -1,15 +1,15 @@
 import { Notice, Platform, Plugin, normalizePath, requestUrl } from "obsidian";
 import { renderCompare, renderFindResults, findByParam } from "./core/compare";
 import { DAY_MS, isoWeek } from "./core/dates";
-import { ENTRY_TYPE_LABELS, appendEntry, newestFirst, parseLog, renderEntry, type Entry, type EntryType } from "./core/entry";
+import { ENTRY_TYPE_LABELS, appendNewEntry, newestFirst, parseLog, type Entry, type EntryType } from "./core/entry";
 import { gitInfo } from "./core/git";
 import { queriesHeader, upsertSection } from "./core/notes";
 import { OllamaClient, explainOllamaError } from "./core/ollama";
 import { collectProvenance } from "./core/provenance";
-import { checkCitations, normaliseSections, renderReportNote, reportFileName, reportSystemPrompt, reportUntil, reportUserMessage } from "./core/report";
+import { checkCitations, normaliseSections, renderReportNote, reportFileName, reportFilePrefix, reportSystemPrompt, reportUntil, reportUserMessage } from "./core/report";
 import { cardFileName, renderReproCard } from "./core/repro";
 import { renderTimeline } from "./core/timeline";
-import { readNoteOrEmpty, writeNote } from "./core/vault";
+import { readNoteOrEmpty, safeFileName, updateNote, writeNewNote } from "./core/vault";
 import { EntryModal, PickModal, PromptModal, entryLabel, projectLabel } from "./modals";
 import { gitAvailable, makeRunGit, nodeFileSystem } from "./node-fs";
 import { ObsidianVault } from "./obsidian-vault";
@@ -77,13 +77,12 @@ export default class ResearchLogPlugin extends Plugin {
 	}
 
 	private queriesPath(p: Project): string {
-		return normalizePath(`${projectFolder(p, this.settings.outputFolder)}/${p.name} queries.md`);
+		return normalizePath(`${projectFolder(p, this.settings.outputFolder)}/${safeFileName(p.name)} queries.md`);
 	}
 
 	private async writeQuery(p: Project, heading: string, body: string): Promise<string> {
 		const path = this.queriesPath(p);
-		const current = await readNoteOrEmpty(this.vault, path);
-		await writeNote(this.vault, path, upsertSection(current, heading, body, queriesHeader(p.name)));
+		await updateNote(this.vault, path, (current) => upsertSection(current, heading, body, queriesHeader(p.name)));
 		await this.app.workspace.openLinkText(`${path}#${heading}`, "", false);
 		return path;
 	}
@@ -130,8 +129,9 @@ export default class ResearchLogPlugin extends Plugin {
 				runGit: project.repoPath.trim() ? this.runGitFor(project.repoPath.trim()) : null,
 				listImages: (folder) => this.vault.listImages(folder),
 			});
-			const current = await readNoteOrEmpty(this.vault, project.logPath);
-			await writeNote(this.vault, project.logPath, appendEntry(current, renderEntry(entry), project.name));
+			// The log is read again at the moment of writing: provenance can take seconds, and whatever
+			// reached the note meanwhile (typed text, another entry) must still be there afterwards.
+			await updateNote(this.vault, project.logPath, (current) => appendNewEntry(current, entry, project.name));
 			notice.hide();
 			const bits: string[] = [];
 			if (entry.commit) bits.push(`${entry.commit}${entry.dirty ? " dirty" : ""}`);
@@ -208,8 +208,9 @@ export default class ResearchLogPlugin extends Plugin {
 		try {
 			entries = await this.loadEntries(p);
 			// Since the last report, when one exists and is newer than seven days ago.
-			const prefix = `${folder}/${p.name} report `;
-			const reports = this.vault.listNotes(folder).filter((path) => path.startsWith(prefix));
+			// Reports written before 0.1.1 carry the project name as typed, so both spellings count.
+			const prefixes = [`${folder}/${reportFilePrefix(p.name)}`, `${folder}/${p.name} report `];
+			const reports = this.vault.listNotes(folder).filter((path) => prefixes.some((prefix) => path.startsWith(prefix)));
 			for (const path of reports) {
 				const u = reportUntil(await this.vault.read(path));
 				if (u !== null && u > since.getTime() && u < until.getTime()) since = new Date(u);
@@ -225,8 +226,9 @@ export default class ResearchLogPlugin extends Plugin {
 		}
 		const { message, truncated } = reportUserMessage({ since, until, entries: window }, this.settings.numCtx);
 		const notice = new Notice(`Writing the report from ${window.length} entries with ${this.settings.model}…`, 0);
+		let reply: string;
 		try {
-			const reply = await this.client.chat({
+			reply = await this.client.chat({
 				model: this.settings.model,
 				messages: [
 					{ role: "system", content: reportSystemPrompt(p.logPath) },
@@ -236,20 +238,27 @@ export default class ResearchLogPlugin extends Plugin {
 				keep_alive: "10m",
 				think: this.settings.thinking ? true : false,
 			});
+		} catch (err) {
+			notice.hide();
+			new Notice(explainOllamaError(err, this.settings.model, this.settings.ollamaUrl), 10000);
+			return;
+		}
+		try {
 			const known = new Set(entries.map((e) => e.id));
 			const checked = checkCitations(normaliseSections(reply), known, p.logPath);
 			const note = renderReportNote(
 				{ projectName: p.name, logPath: p.logPath, since, until, model: this.settings.model, entryCount: window.length, truncated, uncited: checked.uncited, unknown: checked.unknown },
 				checked.markdown,
 			);
-			const path = normalizePath(`${folder}/${reportFileName(p.name, isoWeek(until))}`);
-			await writeNote(this.vault, path, note);
+			const wanted = normalizePath(`${folder}/${reportFileName(p.name, isoWeek(until))}`);
+			// A second report in the same week covers a different period; the first one stays.
+			const path = await writeNewNote(this.vault, wanted, note);
 			notice.hide();
 			await this.app.workspace.openLinkText(path, "", false);
-			new Notice(`Report written to ${path}.${checked.uncited ? ` ${checked.uncited} bullets lack a citation.` : ""}`, 8000);
+			new Notice(`Report written to ${path}.${path === wanted ? "" : " This week's earlier report was left as it is."}${checked.uncited ? ` ${checked.uncited} bullet${checked.uncited === 1 ? " lacks" : "s lack"} a citation.` : ""}`, 8000);
 		} catch (err) {
 			notice.hide();
-			new Notice(explainOllamaError(err, this.settings.model, this.settings.ollamaUrl), 10000);
+			new Notice(`Could not write the report: ${(err as Error).message}`, 10000);
 		}
 	}
 
@@ -267,10 +276,11 @@ export default class ResearchLogPlugin extends Plugin {
 			}
 			const related = entries.filter((e) => e.id !== entry.id && e.commit && e.commit === entry.commit).slice(0, 10);
 			const content = renderReproCard({ entry, projectName: p.name, logPath: p.logPath, repoPath: p.repoPath, remoteUrl, related });
-			const path = normalizePath(`${projectFolder(p, this.settings.outputFolder)}/${cardFileName(p.name, entry)}`);
-			await writeNote(this.vault, path, content);
+			const wanted = normalizePath(`${projectFolder(p, this.settings.outputFolder)}/${cardFileName(p.name, entry)}`);
+			// A card that was exported before and differs now (edited by hand, or the entry changed) is kept.
+			const path = await writeNewNote(this.vault, wanted, content);
 			await this.app.workspace.openLinkText(path, "", false);
-			new Notice(`Reproducibility card written to ${path}.`);
+			new Notice(`Reproducibility card written to ${path}.${path === wanted ? "" : " The card exported earlier for this entry differs and was left as it is."}`, 8000);
 		});
 	}
 

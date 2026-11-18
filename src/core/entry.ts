@@ -3,6 +3,7 @@
 // the plugin wrote. No Obsidian import.
 
 import { formatStamp, parseStamp } from "./dates";
+import { yamlValue } from "./notes";
 
 export const ENTRY_TYPES = ["run", "result", "decision", "idea"] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
@@ -245,6 +246,22 @@ export function appendEntry(content: string, rendered: string, projectName: stri
 	return base + sep + rendered;
 }
 
+/**
+ * Appends `entry` to the log's content as it is at the moment of writing. When its heading has
+ * been taken since the id was chosen (another entry logged in the same minute while this one's
+ * files were being hashed), the entry gets the next free number instead of a second heading
+ * with the same text, which links and the run pickers could not tell apart.
+ */
+export function appendNewEntry(content: string, entry: Entry, projectName: string): string {
+	const taken = parseLog(content);
+	let e = entry;
+	if (taken.some((t) => t.id === entry.id)) {
+		const { id, seq } = nextEntryId(taken, new Date(entry.time), entry.type);
+		e = { ...entry, id, seq };
+	}
+	return appendEntry(content, renderEntry(e), projectName);
+}
+
 export function logHeader(projectName: string): string {
-	return `---\nproject: ${projectName}\ntype: research-log\n---\n\n# ${projectName} log\n\nAppend-only. Each \`## <date time> · <type>\` entry is written by Research Log Companion; edit the text if you like, but queries read the \`key: value\` lines.\n`;
+	return `---\nproject: ${yamlValue(projectName)}\ntype: research-log\n---\n\n# ${projectName} log\n\nAppend-only. Each \`## <date time> · <type>\` entry is written by Research Log Companion; edit the text if you like, but queries read the \`key: value\` lines.\n`;
 }

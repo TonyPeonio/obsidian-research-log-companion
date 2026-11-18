@@ -3,6 +3,8 @@
 import { formatStamp } from "./dates";
 import { entryLink, formatSize, renderDataFile, type Entry } from "./entry";
 import { browsableRemote } from "./git";
+import { yamlValue } from "./notes";
+import { safeFileName } from "./vault";
 
 export interface CardInput {
 	entry: Entry;
@@ -16,7 +18,7 @@ export interface CardInput {
 
 export function cardFileName(projectName: string, entry: Entry): string {
 	const safe = entry.id.replace(/:/g, "").replace(/ · /g, " ").replace(/[\\/:*?"<>|]/g, "");
-	return `${projectName} card ${safe}.md`;
+	return `${safeFileName(projectName)} card ${safe}.md`;
 }
 
 export function renderReproCard(input: CardInput): string {
@@ -24,7 +26,7 @@ export function renderReproCard(input: CardInput): string {
 	const web = browsableRemote(input.remoteUrl);
 	const out: string[] = [];
 	out.push("---");
-	out.push(`project: ${projectName}`);
+	out.push(`project: ${yamlValue(projectName)}`);
 	out.push("type: reproducibility-card");
 	out.push(`entry: "${e.id}"`);
 	out.push(`entry_type: ${e.type}`);
